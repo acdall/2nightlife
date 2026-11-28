@@ -540,6 +540,7 @@
         id: "people",
         type: "circle",
         source: "heat",
+        filter: ["!=", ["get", "est"], 1],
         paint: {
           "circle-radius": ["interpolate", ["linear"], ["zoom"], 11, 2.2, 15, 3.4],
           "circle-color": [
@@ -666,7 +667,7 @@
       var line = "Everything’s locked.";
       if (openNow) {
         kicker = place;
-        line = openNow + " open. None counted.";
+        line = openNow + " open. Estimates only — no live headcount.";
       } else if (later) {
         kicker = "Later";
         line = "Nothing open yet.";
@@ -694,13 +695,16 @@
     var later = (snapshot.rooms || []).filter(function (r) {
       return !r.open && /^opens /.test(r.hoursLabel || "");
     }).length;
-    var ratio = fullness(best.score, best.capacity);
+    var counted = best.live && best.source === "counted";
+    var ratio = heatRatio(best.score, best.capacity, best.source, best.live);
     var quiet = ratio < 0.4;
     el.className = "best" + (ratio >= 0.85 ? " hot" : "");
+    var specLabel = counted ? "people" : "estimated";
+    var specVal = counted ? best.score : (best.band || "estimated");
     el.innerHTML =
-      '<p class="kicker">' + (quiet ? "Quiet" : "Go") + "</p>" +
+      '<p class="kicker">' + (quiet ? "Quiet" : "Go") + (counted ? "" : " · Estimated") + "</p>" +
       "<h2>" + esc(best.name) + "</h2>" +
-      '<p class="spec"><b style="color:' + heatColor(best.score, true, best.capacity) + '">' + best.score + "</b><span>people</span></p>" +
+      '<p class="spec"><b style="color:' + heatColor(best.score, true, best.capacity, best.source, best.live) + '">' + esc(String(specVal)) + "</b><span>" + specLabel + "</span></p>" +
       '<p class="meta">' +
       esc(best.miles) +
       " mi · " +
@@ -781,11 +785,22 @@
     return s / cap;
   }
 
-  function heatColor(score, open, capacity) {
+  function isCounted(source, live) {
+    return live === true && source === "counted";
+  }
+
+  function heatRatio(score, capacity, source, live) {
+    var s = Number(score) || 0;
+    if (s <= 0) return 0;
+    if (isCounted(source, live)) return fullness(s, capacity);
+    return Math.max(0, Math.min(1, s / 100));
+  }
+
+  function heatColor(score, open, capacity, source, live) {
     if (!open) return "#3a3a3a";
     var s = Number(score) || 0;
     if (s <= 0) return "#3a3a3a";
-    var ratio = fullness(s, capacity);
+    var ratio = heatRatio(s, capacity, source, live);
     if (ratio >= 1) return "#ff7a4a";
     if (ratio >= 0.85) return "#e31937";
     if (ratio >= 0.6) return "#ff8a1e";
@@ -793,12 +808,21 @@
     return "#ffffff";
   }
 
+  function sortOpenRows(rows) {
+    return rows.slice().sort(function (a, b) {
+      var ac = isCounted(a.source, a.live);
+      var bc = isCounted(b.source, b.live);
+      if (ac !== bc) return ac ? -1 : 1;
+      return (Number(b.score) || 0) - (Number(a.score) || 0);
+    });
+  }
+
   function renderList(rooms) {
     lastRooms = rooms || [];
     var el = document.getElementById("list");
     if (!el) return;
     var groups = [
-      { title: "Open", rows: lastRooms.filter(function (r) { return r.open; }) },
+      { title: "Open", rows: sortOpenRows(lastRooms.filter(function (r) { return r.open; })) },
       { title: "Opens later", rows: lastRooms.filter(function (r) { return !r.open && /^opens /.test(r.hoursLabel || ""); }) },
       { title: "Hours not posted", rows: lastRooms.filter(function (r) { return (r.hoursLabel || "") === "hours not posted"; }) },
       {
@@ -817,8 +841,10 @@
           "</p>" +
           group.rows
             .map(function (r) {
-              var counted = r.open && r.live;
-              var color = counted ? heatColor(r.score, true, r.capacity) : "#3a3a3a";
+              var counted = r.open && isCounted(r.source, r.live);
+              var estimated = r.open && !counted && r.source === "estimated" && r.score > 0;
+              var color = (counted || estimated) ? heatColor(r.score, true, r.capacity, r.source, r.live) : "#3a3a3a";
+              var meter = counted ? r.score : estimated ? "est." : "—";
               return (
                 '<button type="button" class="room" data-id="' +
                 esc(r.id) +
@@ -826,7 +852,7 @@
                 '<span class="meter"><b style="color:' +
                 color +
                 '">' +
-                (counted ? r.score : "—") +
+                meter +
                 "</b></span>" +
                 "<span>" +
                 "<h3>" +
@@ -867,7 +893,7 @@
     }
     var sig = rooms
       .map(function (r) {
-        return [r.id, r.open, r.hoursLabel, r.lat, r.lon, r.live, r.score].join(":");
+        return [r.id, r.open, r.hoursLabel, r.lat, r.lon, r.live, r.source, r.score].join(":");
       })
       .join("|");
     if (sig !== markerSig || !markers.length) {
@@ -875,18 +901,20 @@
       markers.forEach(function (m) { m.remove(); });
       markers = [];
       rooms.forEach(function (r) {
-        var counted = r.open && r.live;
+        var counted = r.open && isCounted(r.source, r.live);
+        var estimated = r.open && !counted && r.source === "estimated";
+        var estimatedHot = estimated && r.score > 0;
         var later = !r.open && /^opens /.test(r.hoursLabel || "");
         if (!r.open && !later) return;
         var el = document.createElement("div");
-        el.className = later ? "pin pin-later" : counted ? "pin" : "pin pin-unread";
+        el.className = later ? "pin pin-later" : (counted || estimatedHot) ? "pin" : "pin pin-unread";
         el.style.zIndex = String(Math.round(Math.max(1, 2000 - r.miles * 100)));
         el.setAttribute("role", "button");
         el.tabIndex = 0;
         el.setAttribute("aria-label", r.name);
         var dot = document.createElement("i");
-        if (counted) {
-          var tone = heatColor(r.score, true, r.capacity);
+        if (counted || estimatedHot) {
+          var tone = heatColor(r.score, true, r.capacity, r.source, r.live);
           dot.style.background = tone;
           dot.style.boxShadow = "0 0 0 3px " + tone + "55";
         }
@@ -894,7 +922,15 @@
         label.textContent = r.short;
         el.appendChild(dot);
         el.appendChild(label);
-        var popupLine = counted ? r.score + " people" : r.open ? "no count" : "later";
+        var popupLine = counted
+          ? esc(String(r.score)) + " people"
+          : estimated && r.score > 0
+            ? "Estimated · " + esc(r.band || "quiet")
+            : estimated
+              ? "open · no estimate"
+              : r.open
+                ? "open"
+                : "later";
         var marker = new maplibregl.Marker({ element: el, anchor: "center" }).setLngLat([r.lon, r.lat]).setPopup(
           new maplibregl.Popup({ offset: 12 }).setHTML(
             "<strong>" + esc(r.name) + "</strong><br/>" + popupLine + "<br/>" + esc(r.miles) + " mi · " + esc(r.hoursLabel),
@@ -1001,9 +1037,13 @@
   function crowdFeatures(rooms) {
     var features = [];
     rooms.forEach(function (room) {
-      if (!room.live || !room.open || !(room.score > 0)) return;
-      var ratio = fullness(room.score, room.capacity);
-      var count = Math.max(1, Math.min(36, Math.round(room.score)));
+      if (!room.open || !(room.score > 0)) return;
+      if (room.band === "closed") return;
+      var counted = isCounted(room.source, room.live);
+      var ratio = heatRatio(room.score, room.capacity, room.source, room.live);
+      var count = counted
+        ? Math.max(1, Math.min(36, Math.round(room.score)))
+        : Math.max(1, Math.min(24, Math.round(ratio * 18)));
       var seed = hashId(room.id);
       var spread = 0.00016 + Math.min(count, 24) / 24 * 0.00014;
       var cos = Math.cos((room.lat * Math.PI) / 180) || 1;
@@ -1018,7 +1058,7 @@
             type: "Point",
             coordinates: [room.lon + (Math.cos(ang) * rad) / cos, room.lat + Math.sin(ang) * rad],
           },
-          properties: { w: w, h: h },
+          properties: { w: w, h: h, est: counted ? 0 : 1 },
         });
       }
     });

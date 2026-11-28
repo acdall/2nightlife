@@ -2086,15 +2086,106 @@ function bandFor(count, capacity2) {
   return "stools";
 }
 __name(bandFor, "bandFor");
-function scoreVenues(venues, night, origin, counts = /* @__PURE__ */ new Map()) {
+function clamp(n, lo, hi) {
+  return Math.min(hi, Math.max(lo, n));
+}
+__name(clamp, "clamp");
+function hardWet(forecast) {
+  if (!forecast) return false;
+  const text = forecast.toLowerCase();
+  if (/\b(chance|slight|patchy)\b/.test(text)) return false;
+  return /\b(rain|storm|drizzle|shower|thunder)\b/.test(text);
+}
+__name(hardWet, "hardWet");
+function typical(kind, t) {
+  const h = t.hour + t.minute / 60;
+  const bump = t.isFriday ? 12 : t.isWeekend ? 18 : 0;
+  const night = t.isFriday || t.dow === 6;
+  const brewery = /* @__PURE__ */ __name(() => {
+    if (h < 11) return 0;
+    if (h < 14) return 28 + bump * 0.4;
+    if (h < 17) return 38 + bump * 0.5;
+    if (h < 20) return 55 + bump;
+    if (h < 22) return 32 + bump * 0.4;
+    return 8;
+  }, "brewery");
+  const tap = /* @__PURE__ */ __name(() => {
+    if (h < 12) return 0;
+    if (h < 16) return 22 + bump * 0.3;
+    if (h < 20) return 48 + bump * 0.8;
+    if (h < 22) return 30;
+    return 6;
+  }, "tap");
+  const cocktail = /* @__PURE__ */ __name(() => {
+    if (h < 16) return 4;
+    if (h < 18) return 22 + bump * 0.4;
+    if (h < 21) return 52 + bump;
+    if (h < 23) return night ? 48 : 22;
+    return night ? 18 : 4;
+  }, "cocktail");
+  const dive = /* @__PURE__ */ __name(() => {
+    if (h < 12) return 8;
+    if (h < 16) return 18;
+    if (h < 19) return 32 + bump * 0.3;
+    if (h < 23) return 48 + bump * 0.7;
+    return 40 + (night ? 10 : 0);
+  }, "dive");
+  const late = /* @__PURE__ */ __name(() => {
+    if (h >= 9 && h < 14) return 22;
+    if (h < 17) return 20;
+    if (h < 21) return 40 + bump * 0.5;
+    if (h < 24) return 58 + bump;
+    return 50;
+  }, "late");
+  const wine = /* @__PURE__ */ __name(() => {
+    if (h < 15) return 6;
+    if (h < 18) return 28;
+    if (h < 21) return 45 + bump * 0.6;
+    return 10;
+  }, "wine");
+  const hotel = /* @__PURE__ */ __name(() => {
+    if (h < 16) return 8;
+    if (h < 21) return 35 + bump * 0.5;
+    return night ? 28 : 10;
+  }, "hotel");
+  const raw = kind === "brewery" ? brewery() : kind === "taproom" ? tap() : kind === "cocktail" ? cocktail() : kind === "dive" ? dive() : kind === "late" ? late() : kind === "wine" ? wine() : hotel();
+  return clamp(raw, 0, 92);
+}
+__name(typical, "typical");
+function estimateVenues(venues, night, origin) {
   const t = night.local;
+  const weather = night.weather ?? {};
+  const aqi = night.aqi ?? {};
+  const games = night.games ?? {};
+  const feeds = night.feeds ?? {};
+  const holidays = night.holidays ?? [];
+  const calendar = night.calendar ?? {};
+  const sun = night.sun ?? {};
+  const feels = weather.feelsF ?? weather.tempF ?? 55;
+  const rain = (weather.precipIn ?? 0) > 0.02 || (weather.rainNext3h ?? 0) > 0.08 || Boolean(feeds.metar?.wet) || hardWet(feeds.forecast);
+  const snow = (weather.snowIn ?? 0) >= 0.1;
+  const windy = (weather.windMph ?? 0) >= 22 || (weather.gustMph ?? 0) >= 30;
+  const cold = feels < 48;
+  const nice = !rain && !snow && !windy && feels >= 58 && feels <= 78;
+  const smoke = (aqi.usAqi ?? 0) >= 100;
+  const gamesOn = (games.live ?? 0) > 0 || (games.soon ?? 0) > 0 || games.fightNight;
+  const barNights = feeds.barNights ?? [];
+  const barNight = barNights[0] ?? null;
+  const holiday = !barNight && (holidays.some((h) => h.today) || calendar.firstFriday);
+  const holidayName = holidays.find((h) => h.today)?.name;
+  const homeGames = feeds.homeGames ?? [];
+  const homeLive = homeGames.some((game) => game.live);
+  const homeName = homeGames[0]?.name ?? null;
+  const pollen = !sun.isDark && (feeds.pollen?.value ?? 0) >= 50 ? feeds.pollen : null;
+  const quake = feeds.quake && feeds.quake.mag >= 4 && feeds.quake.miles <= 80 ? feeds.quake : null;
+  const wikiHot = (feeds.wiki?.deltaPct ?? 0) >= 35;
+  const wavesUp = (feeds.marine?.waveFt ?? 0) >= 7;
+  const buzz = feeds.buzz ?? { score: 0, hits: [] };
   return venues.map((venue) => {
     const window = openWindow(venue, t);
+    const base = typical(venue.kind, t);
     const miles = Math.round(milesBetween(origin.lat, origin.lon, venue.lat, venue.lon) * 10) / 10;
-    const counted = window.open ? counts.get(venue.id) : void 0;
-    const live = counted != null;
-    const score = live ? counted : 0;
-    return {
+    const closed = {
       id: venue.id,
       name: venue.name,
       short: venue.short,
@@ -2103,20 +2194,155 @@ function scoreVenues(venues, night, origin, counts = /* @__PURE__ */ new Map()) 
       lon: venue.lon,
       miles,
       kind: venue.kind,
-      open: window.open,
+      open: false,
       hoursLabel: window.label,
-      score,
-      band: live && score > 0 ? bandFor(score, venue.capacity) : window.open ? "dead" : "closed",
-      why: [],
-      live,
+      score: 0,
+      band: "closed",
+      why: [window.label],
+      typical: Math.round(base),
       report: null,
-      capacity: venue.capacity
+      capacity: venue.capacity,
+      live: false,
+      source: "estimated",
+      signals: []
+    };
+    if (!window.open) return closed;
+    const why = [];
+    let score = base;
+    why.push(`typical ${t.weekday} ${String(t.hour).padStart(2, "0")}:${String(t.minute).padStart(2, "0")}`);
+    const localWeight = venue.local ?? 0.5;
+    const touristWeight = venue.tourist ?? 0.5;
+    if (rain) {
+      if (venue.deck) {
+        score -= 16;
+        why.push("rain kills the deck");
+      } else {
+        score += 8 + localWeight * 8;
+        why.push("rain packs the indoor rooms");
+      }
+    }
+    if (windy && venue.deck) {
+      score -= 10;
+      why.push("too windy to sit outside");
+    }
+    if (cold && venue.kind === "dive") {
+      score += 8;
+      why.push("cold night, dive weather");
+    }
+    if (nice && venue.deck) {
+      score += 10;
+      why.push("decent evening outside");
+    }
+    if (snow) {
+      if (venue.deck) {
+        score -= 12;
+        why.push("snow kills the deck");
+      } else if (venue.kind === "dive") {
+        score += 8;
+        why.push("snow night, dive weather");
+      }
+    }
+    if (smoke) {
+      if (venue.deck) score -= 18;
+      else score += 6;
+      why.push("smoke in the air");
+    }
+    if (pollen && venue.deck) {
+      score -= 4;
+      why.push(`${pollen.kind} pollen`);
+    }
+    if (wavesUp && venue.deck) {
+      score -= 6;
+      why.push("waves up");
+    }
+    if (quake) {
+      if (venue.deck) {
+        score -= 8;
+        why.push("quake, skip the deck");
+      } else {
+        score += 5;
+        why.push("people staying inside");
+      }
+    }
+    const gameRoom = venue.sports || venue.kind === "dive" || venue.kind === "late";
+    const fightRoom = games.fightNight && (venue.kind === "dive" || venue.kind === "late");
+    if (homeName && gameRoom) {
+      score += homeLive ? 18 : 10;
+      why.push(homeLive ? `home game: ${homeName}` : `game soon: ${homeName}`);
+    } else if (gamesOn && (venue.sports || fightRoom)) {
+      score += games.live || games.fightNight ? 16 : 8;
+      why.push(games.fightNight ? "fight night" : "game on");
+    }
+    if (barNight) {
+      score += 8;
+      if (feeds.gulfCarnival && barNights.includes("Mardi Gras")) score += 8;
+      why.push(barNight);
+    } else if (holiday) {
+      score += 6 + touristWeight * 6;
+      why.push(holidayName ?? "holiday");
+    }
+    if ((buzz.score ?? 0) > 0) {
+      const mult = venue.music || venue.kind === "late" ? 1 : 0.45;
+      score += buzz.score * mult;
+      if (buzz.hits?.[0]) why.push(buzz.hits[0]);
+    }
+    if (wikiHot) {
+      score += 3 + touristWeight * 6;
+      why.push("town is busier online");
+    }
+    if ((sun.moon ?? 0) >= 0.9 && (t.isFriday || t.dow === 6) && t.hour >= 21 && (venue.kind === "late" || venue.kind === "dive")) {
+      score += 4;
+      why.push("bright moon");
+    }
+    if (calendar.payday && (t.isFriday || t.dow === 4)) {
+      score += 6;
+      why.push("payday");
+    }
+    if (t.dow === 0 && venue.music && t.hour >= 17) {
+      score += 10;
+      why.push("music night");
+    }
+    score = clamp(score, 0, 99);
+    const band = score >= 78 ? "packed" : score >= 55 ? "lively" : score >= 32 ? "stools" : "dead";
+    const signals = why.slice(0, 4);
+    return {
+      ...closed,
+      open: true,
+      hoursLabel: window.label,
+      score: Math.round(score),
+      band,
+      why: signals,
+      live: false,
+      source: "estimated",
+      signals
+    };
+  });
+}
+__name(estimateVenues, "estimateVenues");
+function scoreVenues(venues, night, origin, counts = /* @__PURE__ */ new Map()) {
+  const estimated = estimateVenues(venues, night, origin);
+  return estimated.map((room) => {
+    const counted = room.open ? counts.get(room.id) : void 0;
+    if (counted == null) return room;
+    const score = counted;
+    const band = score > 0 ? bandFor(score, room.capacity) : "dead";
+    const why = [`staff count ${score}`];
+    return {
+      ...room,
+      score,
+      band,
+      why,
+      live: true,
+      source: "counted",
+      signals: why
     };
   });
 }
 __name(scoreVenues, "scoreVenues");
 function bestBet(rooms) {
-  const open = rooms.filter((r) => r.open && r.live);
+  const live = rooms.filter((r) => r.open && r.live);
+  const estimated = rooms.filter((r) => r.open && !r.live && r.source === "estimated" && r.score > 0);
+  const open = live.length ? live : estimated;
   const near = open.filter((r) => r.miles <= 3);
   const pool = near.length ? near : open.filter((r) => r.miles <= 12);
   const list = pool.length ? pool : open;

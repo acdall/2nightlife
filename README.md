@@ -4,6 +4,8 @@ What’s open near you. Posted hours, anywhere.
 
 Live site: https://2nightlife.app
 
+The heat on the map is an automatic estimate: a typical night for that kind of place, adjusted for hours, weather, games and similar signals. A room shows a live number only when someone on staff counts it.
+
 This tree was reconstructed on 27 November 2026 (America/Los_Angeles) from the live public assets and a read-only download of the production Worker bundle, then patched for a Null Island locate bug. The original TypeScript sources were not in any GitHub repo we could find. The production Worker is still named `busybar` on the Cloudflare account that also holds the private [acdall/busybar](https://github.com/acdall/busybar) repo (an earlier Astoria-only “The Rooms” app). That repo’s last push is 26 September 2026 and does not contain this site.
 
 ## Null Island fix
@@ -18,7 +20,7 @@ The homepage used to treat a missing `lat`/`lon` query as `0,0`, skip the locate
 - Worker name: `busybar`
 - Custom domain: `2nightlife.app` (already attached; `www` is redirected to the apex in the Worker)
 - Bindings: D1 `DB` (database name `busybar`) and secret `COUNT_KEY` (not stored in this repo). After a fresh setup, put the secret with `npx wrangler secret put COUNT_KEY`.
-- Replace `REPLACE_WITH_EXISTING_BUSYBAR_D1_ID` in `wrangler.jsonc` with the existing production D1 id before any deploy. Do not commit the real id.
+- The D1 id is never committed. `wrangler.jsonc` keeps the placeholder `REPLACE_WITH_EXISTING_BUSYBAR_D1_ID`. At deploy time, inject the id from a private config into a temporary copy, deploy from that copy, then shred it. Do not deploy from this tree's wrangler config as-is; among other things, it omits `preview_urls: false`.
 - The scheduled handler exists in the bundle. This config records the original project’s `*/15 * * * *` cron; confirm the production schedule before deploying from this tree.
 - `workers.dev` appears disabled for this Worker (requests to `busybar.acdall.workers.dev` return Cloudflare 1042).
 
