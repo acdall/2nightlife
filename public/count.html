@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Count the room</title>
+  <meta name="robots" content="noindex, nofollow" />
+  <meta name="theme-color" content="#000000" />
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <nav class="bar">
+    <a class="mark" href="/">2NIGHTLIFE</a>
+    <p class="bar-place">Staff</p>
+  </nav>
+  <section class="stage">
+    <p class="kicker">Count</p>
+    <h1>People in the room.</h1>
+    <p class="lede">The number is a headcount. It stays on the map and the earth for 90 minutes, then it drops off. A closed room stays dark.</p>
+    <form id="unlock" class="search">
+      <label class="sr" for="key">Key</label>
+      <input id="key" type="password" name="key" placeholder="Key" autocomplete="current-password" />
+      <button type="submit" class="go" style="margin-top:18px">Unlock</button>
+    </form>
+    <div id="desk" hidden>
+      <form id="search" class="search">
+        <label class="sr" for="q">City or postal code</label>
+        <input id="q" type="search" name="q" placeholder="City or postal code" autocomplete="off" enterkeyhint="search" />
+      </form>
+      <div id="hits" aria-live="polite"></div>
+      <div id="rooms"></div>
+      <form id="send" class="search" hidden>
+        <p class="hint" id="picked"></p>
+        <label class="sr" for="n">People</label>
+        <input id="n" inputmode="numeric" pattern="[0-9]*" placeholder="People" />
+        <button type="submit" class="go" style="margin-top:18px">Put it on the map</button>
+      </form>
+    </div>
+    <p class="hint" id="msg" aria-live="polite"></p>
+  </section>
+  <script src="/count.js"></script>
+</body>
+</html>

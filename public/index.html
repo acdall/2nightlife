@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>2nightlife</title>
+  <meta name="description" content="What’s open near you. Posted hours, anywhere. The heat map stays dark until a room has a real count." />
+  <link rel="canonical" href="https://2nightlife.app/" />
+  <meta name="theme-color" content="#000000" />
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="/vendor/maplibre-gl.css" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body data-api="/api">
+  <nav class="bar">
+    <div class="brand">
+      <a class="mark" href="/">2NIGHTLIFE</a>
+      <a class="nav-earth" href="/earth">Earth</a>
+    </div>
+    <p class="bar-place" id="eyebrow">World</p>
+    <button type="button" id="respot" hidden>New spot</button>
+  </nav>
+
+  <section id="gate" class="stage" hidden>
+    <p class="kicker" id="age-kicker">21+</p>
+    <h1>The room,<br />right now.</h1>
+    <p class="lede">What’s open near you. Posted hours, anywhere. The heat map stays dark until a room has a real count.</p>
+    <button type="button" id="yes">I am 21 or older</button>
+    <button type="button" class="ghost" id="no">I am under 21</button>
+    <p class="hint" id="age-note" hidden>You need to be 21. This check is on you.</p>
+  </section>
+
+  <main id="app">
+    <section id="locate" class="stage">
+      <p class="kicker">Location</p>
+      <h1>Where are you.</h1>
+      <div class="row">
+        <button type="button" class="go" id="geo">Use my location</button>
+        <button type="button" class="ghost" id="use-rough" hidden>Use this fix</button>
+        <button type="button" class="ghost" id="ip" hidden>Use this connection</button>
+      </div>
+      <form id="search" class="search">
+        <label class="sr" for="q">City, neighborhood, or postal code</label>
+        <input id="q" type="search" name="q" placeholder="City, neighborhood, or postal code" autocomplete="off" enterkeyhint="search" />
+      </form>
+      <div id="hits" aria-live="polite"></div>
+      <p class="hint" id="locate-msg" aria-live="polite">This browser keeps the spot until you tap New spot. The server keeps a rough cell, not the exact dot.</p>
+    </section>
+
+    <div id="board" class="cockpit" hidden>
+      <div id="map" role="region" aria-label="Satellite map of rooms"></div>
+      <button type="button" class="ghost look" id="look" hidden>Show rooms here</button>
+      <aside class="sheet">
+        <div class="best" id="best">Loading</div>
+        <div class="signals" id="signals"></div>
+        <div class="sheet-tools">
+          <button type="button" class="ghost rooms-btn" id="rooms-btn" aria-expanded="false">Rooms</button>
+        </div>
+        <p class="dock-names" id="dock-names"></p>
+        <div class="list-wrap" id="list"></div>
+        <footer class="foot">
+          <p>Not a camera. A number shows up only when someone counted the room.</p>
+        </footer>
+      </aside>
+    </div>
+  </main>
+
+  <script src="/basemap.js"></script>
+  <script src="/vendor/maplibre-gl.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>

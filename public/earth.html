@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Earth · 2nightlife</title>
+  <meta name="description" content="The whole earth. Big cities glow where the people are. A counted room burns hotter." />
+  <link rel="canonical" href="https://2nightlife.app/earth" />
+  <meta name="theme-color" content="#000000" />
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="/vendor/maplibre-gl.css" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body class="earth-page">
+  <nav class="bar">
+    <div class="brand">
+      <a class="mark" href="/">2NIGHTLIFE</a>
+      <a class="nav-earth" href="/earth" aria-current="page">Earth</a>
+    </div>
+    <p class="bar-place">The whole earth</p>
+  </nav>
+
+  <section id="gate" class="stage" hidden>
+    <p class="kicker">21+</p>
+    <h1>The whole<br />earth.</h1>
+    <p class="lede">Big cities glow where the people are. A counted room burns hotter.</p>
+    <button type="button" id="yes">I am 21 or older</button>
+    <button type="button" class="ghost" id="no">I am under 21</button>
+    <p class="hint" id="age-note" hidden>You need to be 21. This check is on you.</p>
+  </section>
+
+  <div id="earth" role="region" aria-label="Satellite globe" hidden></div>
+  <div class="earth-copy" id="earth-copy" hidden>
+    <p id="earth-note" aria-live="polite">Loading the earth.</p>
+    <p class="earth-count" id="earth-count" hidden></p>
+    <ul id="earth-cities"></ul>
+  </div>
+
+  <script src="/basemap.js"></script>
+  <script src="/vendor/maplibre-gl.js"></script>
+  <script src="/earth.js"></script>
+</body>
+</html>
